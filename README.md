@@ -17,6 +17,8 @@ GameGuide AI 是一个基于 [VideoDevour](https://github.com/datawhalechina/vid
 
 ![巫师3攻略步骤截图](docs/images/gameguide-demo-2.jpg)
 
+> 上面两张效果图来自这个原视频的讲解内容：[巫师3重制版全部可攻略女性角色 - Bilibili](https://www.bilibili.com/video/BV1mBWj69EKG/)
+
 ## 当前界面
 
 - 游戏攻略：视频输入、生成设置、模型设置、外观设置、进度显示、结果打开
