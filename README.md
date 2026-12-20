@@ -19,9 +19,9 @@ GameGuide AI 是一个基于 [VideoDevour](https://github.com/datawhalechina/vid
 
 ![巫师3攻略步骤截图](docs/images/gameguide-demo-2.jpg)
 
-![GameGuide AI 软件界面](docs/images/gameguide-ui.png)
+> 上面两张攻略图来自这个原视频的讲解内容：[巫师3重制版全部可攻略女性角色 - Bilibili](https://www.bilibili.com/video/BV1mBWj69EKG/)
 
-> 上面效果图来自这个原视频的讲解内容：[巫师3重制版全部可攻略女性角色 - Bilibili](https://www.bilibili.com/video/BV1mBWj69EKG/)
+![GameGuide AI 软件界面](docs/images/gameguide-ui.png)
 
 ## 当前界面
 
@@ -61,36 +61,34 @@ npm run dev
 
 ## 模型和 API 怎么配（新手版）
 
-先记住一句话：**选对识别模式，不配 Key 也能用**。本地视频不需要下载视频本身；识别选「离线」且模型已下好时，不用联网、不用 Key；选「在线」（程序默认）时要联网并填写云厂商 Key。Bilibili 链接需要联网下载视频。想让标题分得更细，再去填文本模型 API Key 也不迟。
+> **最简单的方法（推荐）**：把这个 README、或者下面这句话，直接丢给 AI（比如 ChatGPT、DeepSeek、Qwen、Claude、OpenCode），让它帮你操作配置和运行：
+>
+> “帮我配置 GameGuide AI：按 README 安装，本地视频用离线模式，需要下载语音模型就告诉我链接，DeepSeek Key 用我给你的，不给就留空也能用，配好后启动给我看。”
 
-### 1. 本地语音模型（离线识别，不用联网）
+不用自己一步步配。AI 会按服务器上的真实情况一步步引导你。
 
-离线识别用的是 FunASR Paraformer，转写模型在 **ModelScope（魔搭）** 上下载，约 2GB，下载后放到项目里的 `models/` 文件夹。第一次用离线模式时只下一次，后面就不用管了。
+### 原理（看不懂可以跳过）
 
-- 程序会自动按路径到项目 `models/iic/` 里找这 4 个东西（有就直接用，没有就会联网拉远程兜底）：
-  - `speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn`（主 ASR 模型）
-  - `speech_fsmn_vad_zh-cn-16k-common-pytorch`（语音切分 VAD）
-  - `punc_ct-transformer_cn-en-common-vocab471067-large`（加标点）
-  - `speech_campplus_sv_zh-cn_16k-common`（说话人分离）
-- 手动下载也可以：到 ModelScope 搜 `iic/speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn` 等 4 个名字下载，解压后把每个文件夹放进 `models/iic/` 就行。
-- 没装依赖时先 `uv sync`（`pyproject.toml` 里都声明好了，含 `funasr`、`modelscope`）。
-- macOS/Linux 有一键脚本 `scripts/install_offline_asr.sh`；Windows 直接 `uv sync` 后在设置页切离线，第一次生成时会提示下载。脚本里的主模型名可能和代码不同，4 个文件夹名以代码所列为准。
+- **选对模式就不用 Key**：本地视频不用下载视频本身；识别选「离线」且 4 个本地模型已下好时，不联网、不要 Key；选「在线」（程序默认）时要联网并填云厂商 Key。
+- **B站链接**必须联网下载视频，没登录清晰度可能低一点。
+- **DeepSeek 文本模型**（可选）：填好 Key 并打开开关后，给标题分章更好；不打开也能生成，失败自动回退本地规则，正文永远是原字幕。
 
-### 2. 文本大模型 API（可选，给标题分章用）
+### 本地语音模型（离线时才需要）
 
-- 位置：页面右侧「模型设置」里填，**别把 Key 写进代码或截图发出去**。
-- 默认走 DeepSeek：地址 `https://api.deepseek.com`，模型 `deepseek-chat`。填好 Key 并打开开关后，生成时会用模型归纳标题；调用失败自动回退本地规则，正文永远是字幕原文，不会编造。
-- 其他 OpenAI 兼容厂家也行，改地址和模型名即可。
+- 语音模型在 **ModelScope（魔搭）** 下载，约 2GB，放到 `models/iic/`，只下一次。
+- 4 个文件夹名按代码为准：`speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn`、`speech_fsmn_vad_zh-cn-16k-common-pytorch`、`punc_ct-transformer_cn-en-common-vocab471067-large`、`speech_campplus_sv_zh-cn_16k-common`。
+- 手动下也行：去 ModelScope 搜上面名字下载，解压后放进 `models/iic/`。脚本 `scripts/install_offline_asr.sh` 的主模型名可能不同，以这 4 个为准。
+- 先装依赖再谈下载：`uv sync`（已声明 `funasr`、`modelscope`）。Windows 在设置页切离线，第一次生成时会提示下载。
 
-### 3. 语音识别模式（离线 / 在线，设置页切换）
+### DeepSeek 文本模型（可选）
 
-- 「离线」：本机 Paraformer 识别，不用 Key，第一次要下约 2GB 模型（见上面）。只用本地文件、不想联网时选这个。
-- 「在线」：走云端 ASR，要填 DashScope 或 StepFun 的 Key，零本地模型、开箱即用，程序默认是这个。
-- 视觉模型（看图）本次未接入，开关只保存配置，不参与攻略生成。
+- 页面右侧「模型设置」里填，**别把 Key 写进代码或发截图出去**。
+- 默认：地址 `https://api.deepseek.com`，模型 `deepseek-chat`。其他 OpenAI 兼容厂家改地址和模型名即可。
+- 视觉模型（看图）本次未接入，开关只保存，不参与生成。
 
-### 4. 设置存哪儿
+### 设置存在哪
 
-所有配置存在项目根目录的 `settings.json`，这个文件已经在 `.gitignore` 里，**不会传到 GitHub**。API Key、Cookie 都只留在本机。
+项目根目录 `settings.json`（已忽略，不会传 GitHub）。API Key、Cookie 只留在本机。
 
 ## 输出位置
 
