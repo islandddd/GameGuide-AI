@@ -39,7 +39,7 @@ GameGuide AI 是一个基于 [VideoDevour](https://github.com/datawhalechina/vid
 
 ```powershell
 winget install Gyan.FFmpeg
-cd D:\video-devour
+cd GameGuide-AI
 uv sync
 ```
 
@@ -67,7 +67,7 @@ npm run dev
   - `speech_fsmn_vad_zh-cn-16k-common-pytorch`（语音切分 VAD）
   - `punc_ct-transformer_cn-en-common-vocab471067-large`（加标点）
   - `speech_campplus_sv_zh-cn_16k-common`（说话人分离）
-- 手动下载也可以：到 ModelScope 搜 `iic/speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn` 等 4 个名字下载，解压到 `models/iic/` 对应文件夹里就行。
+- 手动下载也可以：到 ModelScope 搜 `iic/speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn` 等 4 个名字下载，解压后把每个文件夹放进 `models/iic/` 就行。
 - 没装依赖时先 `uv sync`（`pyproject.toml` 里都声明好了，含 `funasr`、`modelscope`）。
 - macOS/Linux 有一键脚本 `scripts/install_offline_asr.sh`；Windows 直接 `uv sync` 后在设置页切离线，第一次生成时会提示下载。
 
@@ -97,6 +97,11 @@ npm run dev
 - 截图采用时间窗候选 + 亮度/相似度过滤，不做视觉理解，个别步骤可能需要人工复核
 - Bilibili 未登录时下载清晰度可能受限
 - 视觉模型（看图理解）本次未接入；DeepSeek 文本模型可选用，只影响标题与分章，失败自动回退本地规则
+
+## 常见问题
+
+- **第一次生成很慢**：离线识别第一次要下载 FunASR Paraformer 模型（约 2GB），下完就快了；也可以在设置里切「在线」识别，零下载。
+- **B站视频下不到高清**：未登录时清晰度受限，在设置里填 Bilibili 的 SESSDATA 即可，只存本机 `settings.json`，不会上传到 GitHub。
 
 ## 二次开发说明
 
