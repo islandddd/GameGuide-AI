@@ -13,7 +13,9 @@ GameGuide AI 是一个基于 [VideoDevour](https://github.com/datawhalechina/vid
 
 ## 效果图
 
-![巫师3攻略生成效果](docs/images/gameguide-demo.png)
+![巫师3攻略概览](docs/images/gameguide-demo-1.png)
+
+![巫师3攻略步骤截图](docs/images/gameguide-demo-2.jpg)
 
 ## 当前界面
 
