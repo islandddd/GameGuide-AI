@@ -19,7 +19,7 @@ PYTHON="${PYTHON:-$PROJECT_ROOT/.venv/bin/python}"
 MODELS_DIR="$PROJECT_ROOT/models/iic"
 
 # 离线引擎需要的模型目录（与 asr_engine_paraformer_v2._ensure_models_available 对应）
-REQUIRED_MODELS="speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch
+REQUIRED_MODELS="speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch
 speech_fsmn_vad_zh-cn-16k-common-pytorch
 punc_ct-transformer_zh-cn-common-vocab272727-pytorch
 speech_campplus_sv_zh-cn_16k-common"
@@ -129,7 +129,7 @@ except Exception as e:
     print("  无法导入 modelscope:", e); sys.exit(1)
 
 ids = [
-    "iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
+    "iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
     "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch",
     "iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch",
     "iic/speech_campplus_sv_zh-cn_16k-common",

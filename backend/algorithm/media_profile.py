@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import re
 from pathlib import Path
 import queue
 import shutil
@@ -28,14 +29,94 @@ def ffmpeg_command(*args):
                      '-threads', str(THREADS), '-filter_threads', '1'] + list(args)
 
 
-def probe_video(path):
+def _probe_streams_json_ffprobe(path):
     result = subprocess.run(
         [paths.ffprobe_path(), '-v', 'error', '-show_streams', '-show_format',
          '-of', 'json', str(path)], capture_output=True, text=True, timeout=30,
     )
     if result.returncode:
         raise RuntimeError(f'无法读取视频信息: {result.stderr[-1000:]}')
-    data = json.loads(result.stdout)
+    return json.loads(result.stdout)
+
+
+def _probe_streams_json_ffmpeg(path):
+    """ffprobe 不可用时的回退：ffmpeg -i 的 stderr 含流信息与时长。
+
+    仅提取 probe_video 需要的字段；解析不到关键字段时抛出 RuntimeError，
+    交由上层统一报错。"""
+    result = subprocess.run(
+        [paths.ffmpeg_path(), '-hide_banner', '-nostdin', '-i', str(path)],
+        capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30,
+    )
+    text = (result.stderr or '')
+    if not text:
+        text = (result.stdout or '')
+    # Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '...':
+    m = re.search(r'Input #0, ([^,]+),', text)
+    fmt = m.group(1).strip() if m else ''
+    # Duration: 00:05:08.61, start: ...
+    dur = None
+    m = re.search(r'Duration: (\d+):(\d{2}):(\d{2})\.(\d+)', text)
+    if m:
+        dur = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) + int(m.group(4)) / (10 ** len(m.group(4)))
+    streams = []
+    for line in text.splitlines():
+        line = line.strip()
+        if 'Stream ' not in line:
+            continue
+        mm = re.search(r'(Video|Audio|Data|Subtitle):\s*([A-Za-z0-9_]+)', line)
+        if not mm:
+            continue
+        kind, codec = mm.group(1), mm.group(2).strip()
+        stream = {'codec_type': {'Video': 'video', 'Audio': 'audio'}.get(kind, kind.lower()),
+                  'codec_name': codec}
+        if kind == 'Video':
+            mm = re.search(r'(\d{3,5})x(\d{3,5})', line)
+            if mm:
+                stream['width'], stream['height'] = int(mm.group(1)), int(mm.group(2))
+            # attached_pic 以 "mjpeg (attached pic)" 标识
+            if '(attached pic)' in line:
+                stream['disposition'] = {'attached_pic': 1}
+            mm = re.search(r'(\d+(?:\.\d+)?)\s*fps', line)
+            if mm:
+                stream['avg_frame_rate'] = f"{float(mm.group(1)):.6f}/1"
+            # rotation 可能在单独一行 Metadata: rotate : 90；也兼容 side_data 文本
+            mm = re.search(r'rotation\s*:\s*(-?\d+(?:\.\d+)?)', line)
+            if not mm:
+                mm = re.search(r'rotate\s*:\s*(-?\d+(?:\.\d+)?)', line)
+            if mm:
+                try:
+                    stream.setdefault('side_data_list', [])
+                    stream['side_data_list'].append({'rotation': float(mm.group(1))})
+                except (ValueError, TypeError):
+                    pass
+        if kind == 'Audio':
+            mm = re.search(r'(\d+(?:\.\d+)?)\s*fps', line)
+            if mm:
+                pass
+        streams.append(stream)
+    if not streams or dur is None:
+        raise RuntimeError('无法读取视频信息（ffmpeg 回退解析失败）；已尝试: ' + text[:1000])
+    # 宽度/高度可能在 Duration 行之后任意位置；若未在 Stream 行标出，
+    # 则在整段文本中做一次 1280x720 / 1920x1080 样式的兜底匹配。
+    if any(s.get('codec_type') == 'video' and 'width' not in s for s in streams):
+        m = re.search(r'(\d{3,5})x(\d{3,5})', text)
+        if m:
+            for s in streams:
+                if s.get('codec_type') == 'video' and 'width' not in s:
+                    s['width'], s['height'] = int(m.group(1)), int(m.group(2))
+    return {'streams': streams, 'format': {'duration': str(dur), 'format_name': fmt}}
+
+
+def _probe_streams_json(path):
+    try:
+        return _probe_streams_json_ffprobe(path)
+    except (FileNotFoundError, NotADirectoryError, RuntimeError):
+        return _probe_streams_json_ffmpeg(path)
+
+
+def probe_video(path):
+    data = _probe_streams_json(path)
     video = next((s for s in data['streams'] if s['codec_type'] == 'video'
                   and not s.get('disposition', {}).get('attached_pic')), None)
     audio = next((s for s in data['streams'] if s['codec_type'] == 'audio'), None)

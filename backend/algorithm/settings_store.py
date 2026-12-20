@@ -98,6 +98,9 @@ DEFAULT_SETTINGS = {
     "guide_tidy_subtitles": True,
     "guide_single_file": False,
     "guide_output_dir": "",
+    # 攻略联网资料搜索（可选，默认关）：开启后用游戏名+任务名检索外部攻略作补充证据，
+    # 失败自动退回纯字幕模式，不影响本地/DeepSeek 主流程；零收费 API、零新依赖。
+    "guide_web_search": False,
 }
 
 # 各在线 ASR 提供商的默认模型名（切换 provider 时用于联动，避免模型名串台）

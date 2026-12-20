@@ -24,6 +24,9 @@ frontend/.DS_Store
 frontend/*.log
 # 运行时设置（含密钥，勿提交）
 settings.json
+settings.json.bak*
+bin/ffmpeg.exe
+models/iic/
 
 # Python 产物
 __pycache__/

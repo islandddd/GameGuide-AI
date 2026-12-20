@@ -365,6 +365,7 @@ class SettingsUpdateRequest(BaseModel):
     guide_tidy_subtitles: Optional[bool] = None
     guide_single_file: Optional[bool] = None
     guide_output_dir: Optional[str] = None
+    guide_web_search: Optional[bool] = None
 
 
 class SettingsTestRequest(BaseModel):
@@ -2521,7 +2522,7 @@ async def offline_asr_check():
         root = _P(__file__).resolve().parent.parent.parent
         models_dir = root / "models" / "iic"
         required = [
-            "speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
+            "speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
             "speech_fsmn_vad_zh-cn-16k-common-pytorch",
             "punc_ct-transformer_zh-cn-common-vocab272727-pytorch",
             "speech_campplus_sv_zh-cn_16k-common",
@@ -3108,13 +3109,30 @@ async def guide_open(path: str):
         return {"ok": True, "opened": str(p), "kind": "folder"}
     suffix = p.suffix.lower()
     if suffix in (".html", ".htm"):
-        # 通过 HTTP 打开时，HTML 里的相对图片路径（images/xxx.jpg）会落到
-        # /api/guide/images/... 上变成 404，因此注入 <base> 指向资源路由。
-        # 磁盘上的文件保持相对路径不变，双击打开时依然正常。
+        # 单文件攻略（图片已内嵌 data URI）不注入 <base>：注入 base 会把
+        # 页内锚点链接解析到资源路由上，点击变成空白页，且大文件整段读入内存
+        # 再返回也容易超时。此类文件直接流式返回。
+        # 多文件攻略（相对图片路径）仍需注入 <base> 指向资源路由。
+        # 判定需扫描整文件：有些单文件前几百 KB 还没出现第一张图。
+        is_single = False
+        try:
+            with open(p, "r", encoding="utf-8", errors="ignore") as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), ""):
+                    if "data:image" in chunk:
+                        is_single = True
+                        break
+        except OSError:
+            is_single = False
+        if is_single:
+            return FileResponse(str(p), media_type="text/html; charset=utf-8",
+                                  headers={"Content-Disposition": "inline"})
         with open(p, "r", encoding="utf-8") as fh:
             body = fh.read()
         base_tag = '<base href="/api/guide/asset/%s/">' % _guide_dir_token(p.parent)
-        body = body.replace("<head>", "<head>" + base_tag, 1) if "<head>" in body else base_tag + body
+        if "<head>" in body or "<HEAD>" in body:
+            body = re.sub(r"(<head[^>]*>)", r"\1" + base_tag, body, count=1, flags=re.I)
+        else:
+            body = base_tag + body
         return Response(content=body, media_type="text/html; charset=utf-8")
     if suffix == ".png":
         media = "image/png"
@@ -3140,11 +3158,16 @@ def _guide_dir_from_token(token: str) -> Path:
 
 @app.get("/api/guide/asset/{token}/{rel_path:path}")
 async def guide_asset(token: str, rel_path: str):
+    if "\x00" in (rel_path or ""):
+        raise HTTPException(status_code=400, detail="路径不合法")
     try:
         root = _guide_dir_from_token(token).resolve()
     except Exception:
         raise HTTPException(status_code=400, detail="资源令牌无效")
-    target = (root / rel_path).resolve()
+    try:
+        target = (root / rel_path).resolve()
+    except (ValueError, OSError):
+        raise HTTPException(status_code=400, detail="路径不合法")
     try:
         target.relative_to(root)
     except ValueError:

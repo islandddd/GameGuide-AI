@@ -66,12 +66,13 @@ class VideoDevourASRParaformerV2:
         用不到的模型（seaco/SenseVoice 约 2GB），且缺本引擎真正的主模型。
         """
         required = {
-            "Paraformer(ASR)": self.project_root / "models/iic/speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn",
+            "Paraformer(ASR)": self.project_root / "models/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
             "VAD": self.project_root / "models/iic/speech_fsmn_vad_zh-cn-16k-common-pytorch",
-            "标点": self.project_root / "models/iic/punc_ct-transformer_cn-en-common-vocab471067-large",
+            "标点": self.project_root / "models/iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch",
             "说话人": self.project_root / "models/iic/speech_campplus_sv_zh-cn_16k-common",
         }
-        missing = [name for name, path in required.items() if not path.exists()]
+        missing = [name for name, path in required.items()
+                   if not path.exists() or not path.is_dir() or not any(path.iterdir())]
         if missing:
             logging.warning(f"本地模型缺失: {missing}，对应组件将使用远程模型作备选")
         else:
@@ -89,9 +90,9 @@ class VideoDevourASRParaformerV2:
             logging.info("正在加载 Paraformer 模型（含 VAD / 标点 / 说话人分离）...")
             
             # 构建本地模型路径
-            paraformer_path = self.project_root / "models/iic/speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn"
+            paraformer_path = self.project_root / "models/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch"
             vad_path = self.project_root / "models/iic/speech_fsmn_vad_zh-cn-16k-common-pytorch"
-            punc_path = self.project_root / "models/iic/punc_ct-transformer_cn-en-common-vocab471067-large"
+            punc_path = self.project_root / "models/iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch"
             cam_path = self.project_root / "models/iic/speech_campplus_sv_zh-cn_16k-common"
             
             # 检查模型是否存在
