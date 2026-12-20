@@ -6,8 +6,6 @@ config.yaml
 config.py
 !.lock
 !docs/images/gameguide-demo-2.jpg
-uv.lock
-pyproject.toml
 frames*
 tasks.json
 # Node.js 依赖
@@ -65,3 +63,4 @@ build_guide_html.py.*.bak*
 _verify_guide.py
 *.log
 测试产物/
+test-data/

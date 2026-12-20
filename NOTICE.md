@@ -10,7 +10,7 @@
 
 ## 主要直接依赖
 
-依赖版本以 `pyproject.toml`、`requirements.txt` 和 `uv.lock` 为准，包括 FastAPI、React、Vite、yt-dlp、FunASR 相关库、Pillow、NumPy 等。各依赖遵循其自身开源许可证。
+依赖版本以 `pyproject.toml`、`requirements.txt` 和 `uv.lock` 为准，包括 FastAPI、React、Vite、yt-dlp、FunASR 相关库、Pillow、NumPy 等。各依赖遵循其自身开源许可证。前端图标使用 lucide-react（ISC 许可证）与 react-icons 中的 Feather 图标（MIT 许可证）。
 
 ## 本地运行说明
 

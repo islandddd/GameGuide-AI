@@ -1,10 +1,12 @@
+<p align="center"><img src="frontend/public/icon-512.png" width="120" alt="GameGuide AI 图标"></p>
+
 # GameGuide AI · 游戏攻略生成工具
 
 GameGuide AI 是一个基于 [VideoDevour](https://github.com/datawhalechina/video-devour) 二次开发的个人本地工具：输入一条 Bilibili 视频链接或本地视频文件，在本机完成语音识别、截图筛选和步骤整理，生成可双击打开的图文攻略 HTML。不需要部署网站，也不需要一直运行服务器。
 
 ## 它能做什么
 
-- 粘贴 Bilibili 视频链接自动下载，或直接选择本地视频文件
+- 粘贴 Bilibili 视频链接自动下载（需要联网，未登录时清晰度可能受限），或直接选择本地视频文件（本地视频不需要下载视频本身）
 - 本地离线识别讲解语音并保留时间戳（不依赖原视频自带字幕或弹幕）
 - 按字幕时间窗从视频中截取真实截图，过滤黑屏和重复画面
 - 用简单规则整理字幕步骤（合并短句、去除过渡语），不编造视频外内容
@@ -17,14 +19,16 @@ GameGuide AI 是一个基于 [VideoDevour](https://github.com/datawhalechina/vid
 
 ![巫师3攻略步骤截图](docs/images/gameguide-demo-2.jpg)
 
-> 上面两张效果图来自这个原视频的讲解内容：[巫师3重制版全部可攻略女性角色 - Bilibili](https://www.bilibili.com/video/BV1mBWj69EKG/)
+![GameGuide AI 软件界面](docs/images/gameguide-ui.png)
+
+> 上面效果图来自这个原视频的讲解内容：[巫师3重制版全部可攻略女性角色 - Bilibili](https://www.bilibili.com/video/BV1mBWj69EKG/)
 
 ## 当前界面
 
 - 游戏攻略：视频输入、生成设置、模型设置、外观设置、进度显示、结果打开
 - 偏好设置：保留原项目设置页，用于填写可选的文本/视觉模型配置
 
-模型配置可以留空。留空时使用本地离线流程：Paraformer 语音识别、FFmpeg 截图、关键词规则分类，不需要网络也不需要 Key。填好 Key 并启用 DeepSeek 文本模型后，生成时会按统一规则分批归纳总目标/前置条件/大目标/小目标标题（正文始终是字幕原文；编号校验不通过或调用失败会自动回退本地规则），地址默认 https://api.deepseek.com，模型默认 deepseek-chat。视觉模型本次未接入，开关只保存配置，不参与攻略生成。
+模型配置可以留空，但要先确认语音识别模式：选「离线」且 4 个本地模型已下好时，Paraformer 语音识别、FFmpeg 截图、关键词规则分类全程不用联网也不用 Key；选「在线」（程序默认）时需要联网并填写云厂商 Key。填好 Key 并打开文本模型开关（`llm_enabled`）后，生成时会按统一规则分批调用模型归纳总目标/前置条件/大目标/小目标标题，并校验不漏、不重、不乱序（正文始终是字幕原文；校验不通过或调用失败会自动回退本地规则）。仓库默认地址 https://api.deepseek.com、模型 deepseek-chat，默认值是 DeepSeek，可在设置里改成其他 OpenAI 兼容模型。视觉模型本次未接入，开关只保存配置，不参与攻略生成。
 
 ## 技术栈
 
@@ -39,6 +43,7 @@ GameGuide AI 是一个基于 [VideoDevour](https://github.com/datawhalechina/vid
 
 ```powershell
 winget install Gyan.FFmpeg
+git clone https://github.com/islandddd/GameGuide-AI.git
 cd GameGuide-AI
 uv sync
 ```
@@ -56,7 +61,7 @@ npm run dev
 
 ## 模型和 API 怎么配（新手版）
 
-先记住一句话：**什么都不配也能用**。本地离线流程不需要任何 Key。想让标题分得更细，再去填 API Key 也不迟。
+先记住一句话：**选对识别模式，不配 Key 也能用**。本地视频不需要下载视频本身；识别选「离线」且模型已下好时，不用联网、不用 Key；选「在线」（程序默认）时要联网并填写云厂商 Key。Bilibili 链接需要联网下载视频。想让标题分得更细，再去填文本模型 API Key 也不迟。
 
 ### 1. 本地语音模型（离线识别，不用联网）
 
@@ -69,7 +74,7 @@ npm run dev
   - `speech_campplus_sv_zh-cn_16k-common`（说话人分离）
 - 手动下载也可以：到 ModelScope 搜 `iic/speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn` 等 4 个名字下载，解压后把每个文件夹放进 `models/iic/` 就行。
 - 没装依赖时先 `uv sync`（`pyproject.toml` 里都声明好了，含 `funasr`、`modelscope`）。
-- macOS/Linux 有一键脚本 `scripts/install_offline_asr.sh`；Windows 直接 `uv sync` 后在设置页切离线，第一次生成时会提示下载。
+- macOS/Linux 有一键脚本 `scripts/install_offline_asr.sh`；Windows 直接 `uv sync` 后在设置页切离线，第一次生成时会提示下载。脚本里的主模型名可能和代码不同，4 个文件夹名以代码所列为准。
 
 ### 2. 文本大模型 API（可选，给标题分章用）
 
@@ -93,7 +98,7 @@ npm run dev
 
 ## 当前限制
 
-- 已验证：一条约 6 分钟的视频可完整跑通（108 步、4 章、108 张截图）；更长或 4K 视频建议先小范围测试
+- 本地规则模式实测示例：一条约 6 分钟的视频可完整跑通（实测得到 108 步、4 章、108 张截图，具体结果随视频内容变化）；更长或 4K 视频建议先小范围测试
 - 截图采用时间窗候选 + 亮度/相似度过滤，不做视觉理解，个别步骤可能需要人工复核
 - Bilibili 未登录时下载清晰度可能受限
 - 视觉模型（看图理解）本次未接入；DeepSeek 文本模型可选用，只影响标题与分章，失败自动回退本地规则
