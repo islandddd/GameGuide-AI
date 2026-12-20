@@ -54,6 +54,39 @@ npm run dev
 
 本机已验证可用的双击方式：直接双击项目根目录的 `启动攻略工具.bat`，它会启动后端（8000 端口）并打开攻略页面。关闭黑色窗口即停止。
 
+## 模型和 API 怎么配（新手版）
+
+先记住一句话：**什么都不配也能用**。本地离线流程不需要任何 Key。想让标题分得更细，再去填 API Key 也不迟。
+
+### 1. 本地语音模型（离线识别，不用联网）
+
+离线识别用的是 FunASR Paraformer，转写模型在 **ModelScope（魔搭）** 上下载，约 2GB，下载后放到项目里的 `models/` 文件夹。第一次用离线模式时只下一次，后面就不用管了。
+
+- 程序会自动按路径到项目 `models/iic/` 里找这 4 个东西（有就直接用，没有就会联网拉远程兜底）：
+  - `speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn`（主 ASR 模型）
+  - `speech_fsmn_vad_zh-cn-16k-common-pytorch`（语音切分 VAD）
+  - `punc_ct-transformer_cn-en-common-vocab471067-large`（加标点）
+  - `speech_campplus_sv_zh-cn_16k-common`（说话人分离）
+- 手动下载也可以：到 ModelScope 搜 `iic/speech_paraformer-large-vad-punc-spk_asr_nat-zh-cn` 等 4 个名字下载，解压到 `models/iic/` 对应文件夹里就行。
+- 没装依赖时先 `uv sync`（`pyproject.toml` 里都声明好了，含 `funasr`、`modelscope`）。
+- macOS/Linux 有一键脚本 `scripts/install_offline_asr.sh`；Windows 直接 `uv sync` 后在设置页切离线，第一次生成时会提示下载。
+
+### 2. 文本大模型 API（可选，给标题分章用）
+
+- 位置：页面右侧「模型设置」里填，**别把 Key 写进代码或截图发出去**。
+- 默认走 DeepSeek：地址 `https://api.deepseek.com`，模型 `deepseek-chat`。填好 Key 并打开开关后，生成时会用模型归纳标题；调用失败自动回退本地规则，正文永远是字幕原文，不会编造。
+- 其他 OpenAI 兼容厂家也行，改地址和模型名即可。
+
+### 3. 语音识别模式（离线 / 在线，设置页切换）
+
+- 「离线」：本机 Paraformer 识别，不用 Key，第一次要下约 2GB 模型（见上面）。只用本地文件、不想联网时选这个。
+- 「在线」：走云端 ASR，要填 DashScope 或 StepFun 的 Key，零本地模型、开箱即用，程序默认是这个。
+- 视觉模型（看图）本次未接入，开关只保存配置，不参与攻略生成。
+
+### 4. 设置存哪儿
+
+所有配置存在项目根目录的 `settings.json`，这个文件已经在 `.gitignore` 里，**不会传到 GitHub**。API Key、Cookie 都只留在本机。
+
 ## 输出位置
 
 攻略默认生成在 `output/GameGuide_AI_测试/` 下，也可在页面中填写自定义输出文件夹。普通版 HTML 需要同目录的 `images/` 文件夹一起移动；单文件版可单独复制。
