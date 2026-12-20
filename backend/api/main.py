@@ -354,6 +354,17 @@ class SettingsUpdateRequest(BaseModel):
     tts_voice: Optional[str] = None
     video_storage_dir: Optional[str] = None        # 视频存储根目录（空=默认 data_root）
     download_cache_dir: Optional[str] = None       # 下载缓存目录（空=跟随存储根）
+    llm_enabled: Optional[bool] = None
+    vlm_enabled: Optional[bool] = None
+    appearance_bg_color: Optional[str] = None
+    appearance_bg_image: Optional[str] = None
+    appearance_opacity: Optional[float] = None
+    appearance_theme: Optional[str] = None
+    guide_shots_per_step: Optional[int] = None
+    guide_filter_duplicates: Optional[bool] = None
+    guide_tidy_subtitles: Optional[bool] = None
+    guide_single_file: Optional[bool] = None
+    guide_output_dir: Optional[str] = None
 
 
 class SettingsTestRequest(BaseModel):
@@ -2919,6 +2930,229 @@ async def run_pipeline_with_progress(video_path: str, task_id: str, education_le
     except Exception as exc:
         update_progress(0, f"处理失败: {exc}", "error")
         raise
+
+# ---------------------------------------------------------------------------
+# 攻略工具（本地离线流程）：链接/本地文件 -> 离线ASR -> 生成攻略HTML
+# ---------------------------------------------------------------------------
+GUIDE_TASKS = {}
+
+
+def _guide_out_root():
+    try:
+        cfg = settings_store.load_settings().get("guide_output_dir") or ""
+    except Exception:
+        cfg = ""
+    if cfg and cfg.strip():
+        return Path(cfg)
+    return DATA_ROOT / "output" / "GameGuide_AI_测试"
+
+
+def _guide_set(task_id, stage, progress, message=None, result=None, error=None):
+    GUIDE_TASKS[task_id] = {
+        "task_id": task_id,
+        "stage": stage,
+        "progress": progress,
+        "message": message or "",
+        "result": result,
+        "error": error,
+        "updated_at": datetime.now().isoformat(),
+    }
+
+
+class GuideLinkRequest(BaseModel):
+    url: str = ""
+    title: Optional[str] = None
+    output_dir: Optional[str] = None
+    shots_per_step: Optional[int] = None
+    filter_duplicates: Optional[bool] = None
+    tidy_subtitles: Optional[bool] = None
+    single_file: Optional[bool] = None
+
+
+def _guide_opts(req):
+    try:
+        s = settings_store.load_settings()
+    except Exception:
+        s = {}
+    return {
+        "shots": int(req.shots_per_step if req.shots_per_step is not None else s.get("guide_shots_per_step", 3) or 3),
+        "dedup": bool(req.filter_duplicates if req.filter_duplicates is not None else s.get("guide_filter_duplicates", True)),
+        "tidy": bool(req.tidy_subtitles if req.tidy_subtitles is not None else s.get("guide_tidy_subtitles", True)),
+        "single": bool(req.single_file if req.single_file is not None else s.get("guide_single_file", False)),
+        "out_base": (req.output_dir or "").strip() or str(_guide_out_root()),
+    }
+
+
+def _ffmpeg_available():
+    exe = os.environ.get("VIDEO_DEVOUR_FFMPEG", "ffmpeg")
+    if os.path.isabs(exe):
+        return os.path.exists(exe)
+    return bool(shutil.which(exe))
+
+
+def _run_guide_pipeline(task_id, video_path, source, title, opts):
+    try:
+        if not _ffmpeg_available():
+            raise RuntimeError(
+                "找不到 ffmpeg：请先安装 FFmpeg（winget install Gyan.FFmpeg），"
+                "或直接双击项目根目录的“启动攻略工具.bat”启动，它会自动带上 ffmpeg 路径。"
+            )
+        _guide_set(task_id, "转写", 20, "正在本地转写语音（带时间戳）")
+        from backend.devour.asr_engine_paraformer_v2 import VideoDevourASRParaformerV2
+        engine = VideoDevourASRParaformerV2()
+        res = engine.devour_video(str(video_path))
+        transcript = res.get("transcript") if isinstance(res, dict) else None
+        if not transcript:
+            raise RuntimeError("没有识别到讲解文字（可能视频无人声）")
+        out_dir = Path(opts["out_base"]) / safe_guide_name(title or Path(video_path).stem)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        tpath = out_dir / "asr_transcript.json"
+        with open(tpath, "w", encoding="utf-8") as f:
+            json.dump(res, f, ensure_ascii=False, indent=2)
+        _guide_set(task_id, "截图生成", 60, "正在按时间窗选图并生成攻略")
+        from backend.guide_builder import build_guide
+        built = build_guide(str(video_path), str(tpath), str(out_dir), title or Path(video_path).stem, source,
+                            single_file=opts["single"], tidy=opts["tidy"], dedup=opts["dedup"],
+                            shots_per_step=opts["shots"])
+        result = {
+            "title": title or Path(video_path).stem,
+            "html_path": built["html_path"],
+            "single_path": built.get("single_path"),
+            "out_dir": str(out_dir),
+            "steps": built["steps"],
+        }
+        _guide_set(task_id, "完成", 100, "攻略生成成功", result=result)
+    except Exception as e:
+        logging.exception("[guide] task %s failed", task_id)
+        _guide_set(task_id, "失败", 0, "处理失败", error=str(e))
+
+
+def safe_guide_name(name):
+    import re as _re
+    return _re.sub(r'[\\/:*?"<>|]', "_", (name or "攻略").strip())[:60] or "攻略"
+
+
+@app.post("/api/guide/link")
+async def guide_from_link(request: GuideLinkRequest):
+    url = (request.url or "").strip()
+    if not url:
+        raise HTTPException(status_code=400, detail="请先粘贴视频链接")
+    task_id = "guide-" + uuid.uuid4().hex[:12]
+    _guide_set(task_id, "下载", 5, "正在下载视频")
+    opts = _guide_opts(request)
+    tmpdir = DATA_ROOT / "guide_work" / task_id
+    tmpdir.mkdir(parents=True, exist_ok=True)
+
+    def _work():
+        try:
+            from backend.devour.video_downloader import download_video
+            r = download_video(url, str(tmpdir), max_height=720)
+            fp = r.get("file_path") if isinstance(r, dict) else None
+            if not fp or not os.path.exists(fp):
+                raise RuntimeError("下载失败，没有拿到视频文件")
+            info = (r.get("info") or {}) if isinstance(r, dict) else {}
+            title = request.title or info.get("title") or Path(fp).stem
+            _run_guide_pipeline(task_id, fp, url, title, opts)
+        except Exception as e:
+            logging.exception("[guide-link] failed")
+            _guide_set(task_id, "失败", 0, "处理失败", error=str(e))
+
+    asyncio.get_event_loop().run_in_executor(None, _work)
+    return {"task_id": task_id, "status": "running"}
+
+
+@app.post("/api/guide/upload")
+async def guide_from_upload(file: UploadFile = File(...), title: Optional[str] = Form(None),
+                            output_dir: Optional[str] = Form(None),
+                            shots_per_step: Optional[int] = Form(None),
+                            filter_duplicates: Optional[str] = Form(None),
+                            tidy_subtitles: Optional[str] = Form(None),
+                            single_file: Optional[str] = Form(None)):
+    task_id = "guide-" + uuid.uuid4().hex[:12]
+    _guide_set(task_id, "接收文件", 5, "正在接收本地视频文件")
+    req = GuideLinkRequest(url="", title=title, output_dir=output_dir,
+                           shots_per_step=shots_per_step,
+                           filter_duplicates=(filter_duplicates.lower() in ("1", "true", "yes") if filter_duplicates is not None else None),
+                           tidy_subtitles=(tidy_subtitles.lower() in ("1", "true", "yes") if tidy_subtitles is not None else None),
+                           single_file=(single_file.lower() in ("1", "true", "yes") if single_file is not None else None))
+    opts = _guide_opts(req)
+    saved = DATA_ROOT / "guide_work" / task_id / (file.filename or "video.mp4")
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    with open(saved, "wb") as f:
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            f.write(chunk)
+    asyncio.get_event_loop().run_in_executor(None, lambda: _run_guide_pipeline(task_id, str(saved), "", title or Path(file.filename or "video").stem, opts))
+    return {"task_id": task_id, "status": "running"}
+
+
+@app.get("/api/guide/task/{task_id}")
+async def guide_task_status(task_id: str):
+    t = GUIDE_TASKS.get(task_id)
+    if not t:
+        raise HTTPException(status_code=404, detail="任务不存在或已过期")
+    return t
+
+
+@app.get("/api/guide/open")
+async def guide_open(path: str):
+    p = Path(path)
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="文件不存在")
+    if p.is_dir():
+        if os.name != "nt":
+            raise HTTPException(status_code=400, detail="仅 Windows 支持打开文件夹")
+        os.startfile(str(p))  # Windows 打开文件夹
+        return {"ok": True, "opened": str(p), "kind": "folder"}
+    suffix = p.suffix.lower()
+    if suffix in (".html", ".htm"):
+        # 通过 HTTP 打开时，HTML 里的相对图片路径（images/xxx.jpg）会落到
+        # /api/guide/images/... 上变成 404，因此注入 <base> 指向资源路由。
+        # 磁盘上的文件保持相对路径不变，双击打开时依然正常。
+        with open(p, "r", encoding="utf-8") as fh:
+            body = fh.read()
+        base_tag = '<base href="/api/guide/asset/%s/">' % _guide_dir_token(p.parent)
+        body = body.replace("<head>", "<head>" + base_tag, 1) if "<head>" in body else base_tag + body
+        return Response(content=body, media_type="text/html; charset=utf-8")
+    if suffix == ".png":
+        media = "image/png"
+    elif suffix in (".jpg", ".jpeg"):
+        media = "image/jpeg"
+    else:
+        media = "application/octet-stream"
+    return FileResponse(str(p), media_type=media, headers={"Content-Disposition": "inline"})
+
+
+def _guide_dir_token(out_dir) -> str:
+    """把输出目录编码成 URL 安全令牌，供 /api/guide/asset 读取攻略图片。"""
+    import base64
+    raw = str(Path(out_dir).resolve()).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _guide_dir_from_token(token: str) -> Path:
+    import base64
+    pad = "=" * (-len(token) % 4)
+    return Path(base64.urlsafe_b64decode(token + pad).decode("utf-8"))
+
+
+@app.get("/api/guide/asset/{token}/{rel_path:path}")
+async def guide_asset(token: str, rel_path: str):
+    try:
+        root = _guide_dir_from_token(token).resolve()
+    except Exception:
+        raise HTTPException(status_code=400, detail="资源令牌无效")
+    target = (root / rel_path).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="路径不合法")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="文件不存在")
+    return FileResponse(str(target))
+
 
 # ---------------------------------------------------------------------------
 # SPA fallback（必须最后注册：catch-all 路由会拦截其后定义的路由）

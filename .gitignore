@@ -47,3 +47,21 @@ downloads/
 
 # 图标生成的中间产物（.icns/.ico/主图已入库，iconset 只是临时目录）
 desktop/assets/VideoDevour.iconset/
+
+# GameGuide AI 本地文件（不要提交）
+.env
+.env.*
+!.env.example
+output/
+guide_work/
+test_input/
+uploads/
+*.bak.*
+*.bak2.*
+*.bak3.*
+*.bak
+build_guide_html.py.*.bak*
+*_verify_guide.py
+_verify_guide.py
+*.log
+测试产物/

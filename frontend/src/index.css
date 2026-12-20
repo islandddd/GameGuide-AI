@@ -2,6 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 攻略页输入框：强制白底深字，不受深色背景影响 */
+.guide-page input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+.guide-page textarea,
+.guide-page select {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+  border: 1px solid #6b7280 !important;
+  caret-color: #111827 !important;
+}
+.guide-page input::placeholder,
+.guide-page textarea::placeholder {
+  color: #4b5563 !important;
+  opacity: 1 !important;
+}
+.guide-page input:focus,
+.guide-page textarea:focus {
+  outline: 2px solid #2563eb !important;
+  outline-offset: 1px;
+  border-color: #2563eb !important;
+}
+
 :root {
   font-family: "Geist", "PingFang SC", system-ui, sans-serif;
   line-height: 1.5;
@@ -81,6 +102,28 @@ body {
 
 .markdown-content pre code {
   @apply bg-transparent text-gray-100 p-0;
+}
+
+/* 攻略页输入框：在深色页面上用白底深字，避免灰字粘在深蓝背景上 */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+textarea,
+select {
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #9ca3af;
+  caret-color: #111827;
+}
+input::placeholder,
+textarea::placeholder,
+select::placeholder {
+  color: #6b7280;
+  opacity: 1;
+}
+input:focus,
+textarea:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+  border-color: #2563eb;
 }
 
 .markdown-content blockquote {

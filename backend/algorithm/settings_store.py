@@ -42,10 +42,11 @@ DEFAULT_SETTINGS = {
     "tts_provider": "stepfun",
     "tts_model": "stepaudio-2.5-tts",
     "tts_voice": "cixingnansheng",
-    # LLM（OpenAI 兼容接口）
+    # LLM（OpenAI 兼容接口）：GameGuide AI 默认走 DeepSeek 文本模型
+    # （仅用于攻略标题/分章归纳，正文仍用字幕原文；地址与模型都可在设置里改）
     "llm_api_key": "",
-    "llm_api_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    "llm_model_type": "qwen-max",
+    "llm_api_url": "https://api.deepseek.com",
+    "llm_model_type": "deepseek-chat",
     "llm_temperature": 0.4,
     # VLM（OpenAI 兼容接口）
     "vlm_api_key": "",
@@ -83,6 +84,20 @@ DEFAULT_SETTINGS = {
     "video_storage_dir": "",
     # 下载缓存目录（可独立于 video_storage_dir，如放更快的盘；空 = video_storage_dir/downloads）
     "download_cache_dir": "",
+    # 攻略工具：模型开关（留空关闭，不配置也能用离线流程）
+    "llm_enabled": False,
+    "vlm_enabled": False,
+    # 外观设置（供攻略页面/生成HTML使用，保存在本地）
+    "appearance_bg_color": "#111827",
+    "appearance_bg_image": "",
+    "appearance_opacity": 0.92,
+    "appearance_theme": "深色",
+    # 生成设置
+    "guide_shots_per_step": 3,
+    "guide_filter_duplicates": True,
+    "guide_tidy_subtitles": True,
+    "guide_single_file": False,
+    "guide_output_dir": "",
 }
 
 # 各在线 ASR 提供商的默认模型名（切换 provider 时用于联动，避免模型名串台）
@@ -171,8 +186,15 @@ def get_settings(mask: bool = True) -> dict:
 def update_settings(updates: dict) -> dict:
     """合并更新设置并持久化，返回脱敏后的最新设置"""
     settings = load_settings()
+    # 这些字段允许保存空字符串（用户清空 = 恢复默认），其余字段空值仍视为“未修改”
+    _EMPTY_ALLOWED = {
+        "appearance_bg_image",
+        "appearance_bg_color",
+        "appearance_theme",
+        "guide_output_dir",
+    }
     for key in DEFAULT_SETTINGS:
-        if key in updates and updates[key] not in (None, ""):
+        if key in updates and (updates[key] not in (None, "") or key in _EMPTY_ALLOWED):
             # 脱敏值（含 ****）不回写，避免把掩码存成真密钥
             if key in _SECRET_KEYS and "****" in str(updates[key]):
                 continue
